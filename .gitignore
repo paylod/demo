@@ -1,7 +1,11 @@
-# The API key lives here — never commit it.
+# The API key lives here — never commit it. It can move real money.
 .env
+.env.local
 
 # Legacy: the old browser demo kept the key in config.js. Keep it ignored.
 config.js
 
 node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,17 +1,34 @@
 {
   "name": "paylod-demo",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A one-page M-Pesa checkout built on @paylod/node — a real STK push, decoded errors, and a retry, in 12 lines.",
+  "description": "A composable M-Pesa checkout on Next.js + @paylod/node — a real STK push, decoded errors, and a retry, in 13 lines.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20.6"
   },
   "scripts": {
-    "start": "node --env-file=.env server.mjs"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"payments/*.test.ts\""
   },
   "dependencies": {
-    "@paylod/node": "^0.1.0"
+    "@paylod/node": "file:../paylod-sdk/paylod-node-0.2.0.tgz",
+    "next": "^16.2.10",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.2",
+    "@types/node": "^26.1.1",
+    "@types/react": "^19.2.17",
+    "playwright": "^1.61.1",
+    "postcss": "^8.5.19",
+    "tailwindcss": "^4.3.2",
+    "typescript": "^5.9.3"
   }
 }

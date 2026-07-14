@@ -68,7 +68,7 @@
   button:hover:not(:disabled){filter:brightness(1.08)}
   button:active:not(:disabled){transform:scale(.985)}
   button:disabled{opacity:.45;cursor:not-allowed}
-  button[hidden]{display:none}   /* the display:flex above would otherwise beat [hidden] */
+  [hidden]{display:none !important}  /* any explicit `display` (flex/inline-flex) otherwise beats [hidden] */
   .hint{margin-top:11px;text-align:center;font-size:11.5px;color:var(--faint)}
 
   /* ── live status ── */
@@ -129,7 +129,7 @@
 <body>
 <div class="wrap">
 
-  <div class="brand">Powered by <b>paylod</b> <span id="mock" hidden class="badge">demo mode</span></div>
+  <div class="brand">Powered by <b>paylod</b></div>
 
   <div class="card">
     <div class="product">
@@ -170,26 +170,54 @@
   </div>
 
   <p class="footer">
-    No backend. This page calls <code>paylod.dev</code> directly —<br />the whole integration is in <code>paylod.js</code>.
+    No Daraja. The whole M-Pesa integration is 12 lines of <code>@paylod/node</code><br />in <code>server.mjs</code> — this page just draws it.
   </p>
 </div>
 
 <script type="module">
-import { CONFIG } from "./config.js";
-import * as paylod from "./paylod.js";
-import { decode } from "./errors.js";
-import { mock } from "./mock.js";
+// This file never sees the API key. It POSTs a phone number to the demo server
+// (server.mjs), which is where @paylod/node — and the key — live.
 
-// Real paylod, or a fake with the same signatures so the UI can be rehearsed with no key.
-const api = CONFIG.DEMO_MODE ? mock(CONFIG.DEMO_OUTCOME) : paylod;
+const AMOUNT = 1;   // display only; the server sets the real amount it charges
 
 const $ = (id) => document.getElementById(id);
 const phone = $("phone"), payBtn = $("pay"), live = $("live"), res = $("res");
 const steps = [$("s1"), $("s2"), $("s3")];
 
-phone.value = CONFIG.DEFAULT_PHONE ?? "";
-$("amt").textContent = `KES ${CONFIG.AMOUNT}`;
-$("mock").hidden = !CONFIG.DEMO_MODE;
+$("amt").textContent = `KES ${AMOUNT}`;
+
+/** Ask our own server to send the STK Push. */
+async function collect(phoneNumber) {
+  const r = await fetch("/api/pay", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: phoneNumber }),
+  });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
+  return body;
+}
+
+/**
+ * Poll our own server until the payment settles.
+ *
+ * `pending` means the STK prompt is still live on the handset — including Daraja's 4999
+ * ("still under processing"), which paylod correctly classifies as pending rather than
+ * failed. Only `success` and `failed` are terminal. 120s: the prompt lives ~60s and PIN
+ * entry takes another 20-30s, so a shorter cap gives up on a still-payable payment.
+ */
+async function settle(paymentId, { onPoll, everyMs = 2000, timeoutMs = 120_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const r = await fetch(`/api/pay/${paymentId}`);
+    const p = await r.json();
+    if (!r.ok) throw new Error(p.error ?? `HTTP ${r.status}`);
+    onPoll?.(p);
+    if (p.status !== "pending") return p;
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+  throw new Error("Timed out waiting for the customer to respond");
+}
 
 const set = (el, cls) => { el.className = `step ${cls}`; };
 const spinner = (el) => { el.querySelector(".dot").innerHTML = '<i class="spin"></i>'; };
@@ -212,7 +240,7 @@ async function pay() {
 
   try {
     // ── 1. Fire the STK Push.
-    const { paymentId } = await api.collect({ amount: CONFIG.AMOUNT, phone: phone.value.trim() }, CONFIG.PAYLOD_API_KEY);
+    const { paymentId } = await collect(phone.value.trim());
     set(steps[0], "done"); steps[0].querySelector(".dot").textContent = "✓";
     set(steps[1], "done"); steps[1].querySelector(".dot").textContent = "✓";
     $("s2sub").textContent = `Payment ${paymentId.slice(0, 8)}… · check your phone`;
@@ -221,7 +249,7 @@ async function pay() {
     // ── 2. Watch it settle, live.
     let polls = 0;
     set(steps[2], "on"); spinner(steps[2]);
-    const p = await api.settle(paymentId, CONFIG.PAYLOD_API_KEY, {
+    const p = await settle(paymentId, {
       onPoll: () => { $("s3sub").textContent = `Polling every 2s · ${++polls} check${polls > 1 ? "s" : ""}`; },
     });
 
@@ -229,15 +257,14 @@ async function pay() {
       set(steps[2], "done"); steps[2].querySelector(".dot").textContent = "✓";
       $("s3txt").firstChild.textContent = "Confirmed by Safaricom";
       $("s3sub").textContent = "Settled";
-      // Same decoder as the failure path — code 0 is just another catalog entry.
-      const ok = decode(p.resultCode ?? 0);
-      show("ok", "Paid", ok.customerMessage, {
-        rows: [["M-Pesa receipt", p.mpesaReceipt], ["Amount", `KES ${CONFIG.AMOUNT}`]],
-        meta: [ok.title, p.resultCode ?? 0],
+      show("ok", "Paid", "Payment received — thank you!", {
+        rows: [["M-Pesa receipt", p.mpesaReceipt], ["Amount", `KES ${AMOUNT}`]],
+        meta: ["Success", p.resultCode ?? 0],
       });
     } else {
-      // ── The interesting path. Decode the code into something a human can act on.
-      const err = decode(p.resultCode, p.resultDesc);
+      // ── The interesting path. `decoded` comes straight off @paylod/node's decodeError()
+      //    on the server — the same strings paylod puts on a payment.failed webhook.
+      const err = p.decoded;
       set(steps[2], "err"); steps[2].querySelector(".dot").textContent = "✕";
       $("s3txt").firstChild.textContent = "Not completed";
       $("s3sub").textContent = "Final result received from Safaricom";

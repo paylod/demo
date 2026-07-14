@@ -1,83 +1,82 @@
-# paylod demo — accept M-Pesa in a static web page
+# paylod demo — accept M-Pesa in 12 lines
 
 A one-page checkout that takes a real M-Pesa payment: click **Pay**, an STK Push lands on the
 phone, the customer enters their PIN, and the page settles to **Paid ✓** with the M-Pesa receipt.
+Cancel the prompt or fumble the PIN and you get a sentence you can show a customer, plus a
+**Try again** button.
 
-There is **no backend**. This is a static HTML file talking to `paylod.dev` directly.
+It is built on [`@paylod/node`](https://www.npmjs.com/package/@paylod/node), the paylod SDK.
 
-The whole M-Pesa integration is [`paylod.js`](./paylod.js) — two calls:
+## The 12 lines
+
+This is the whole M-Pesa integration. It lives in [`server.mjs`](./server.mjs), between the two
+marker comments. Nothing has been left out of this snippet.
 
 ```js
-// 1. Send the STK Push.
-const { paymentId } = await collect({ amount: 1, phone: "0712345678" }, KEY);
+import { Paylod } from "@paylod/node";
 
-// 2. Poll until it settles.  → { status: "success", mpesaReceipt: "TIA7XKQ2M9", ... }
-const payment = await settle(paymentId, KEY);
+const paylod = new Paylod();   // reads PAYLOD_API_KEY from the environment
+const AMOUNT = 1;              // KES. Lives on the server, so a payer with a proxy can't discount it.
+
+/** Ring the customer's phone. Returns as soon as the STK prompt is on the handset. */
+async function startPayment(phone) {
+  const { paymentId } = await paylod.collect({ amount: AMOUNT, phone });
+  return { paymentId };
+}
+
+/** Has it settled yet? `pending` | `success` | `failed` — plus a decoded, human error. */
+async function readPayment(paymentId) {
+  const payment = await paylod.status(paymentId);
+  if (payment.status !== "failed") return payment;
+  return { ...payment, decoded: paylod.decodeError(payment.resultCode, payment.resultDesc) };
+}
 ```
 
-No Daraja OAuth token. No passkey/timestamp/base64 `Password` field. No public callback URL to
-host. No ngrok. Those are the parts paylod does for you.
+12 lines, counting the import and not counting the two doc comments. That is the honest number.
 
----
+What is **not** in it: the Daraja OAuth token dance, the passkey, the timestamp, the base64
+`Password` field, a public HTTPS callback URL to host, ngrok, and a result-code table to write
+yourself. paylod does those.
+
+## Why there is a server
+
+An earlier version of this demo was a static page that called the paylod API straight from the
+browser. That was a lie of omission: it put a live `mp_live_…` key — a key that can move money —
+into JavaScript that every visitor downloads. Anyone who opened DevTools owned the key.
+
+So the key stays on the server. `server.mjs` is the only thing that talks to paylod. The browser
+talks to `server.mjs`:
+
+```
+browser  ──POST /api/pay {phone}──►  server.mjs  ──paylod.collect()──►  paylod  ──►  Safaricom
+         ──GET  /api/pay/:id ────►               ──paylod.status()───►
+```
+
+The amount lives on the server too, so a payer with an intercepting proxy cannot discount their
+own order. This is the same shape as any real checkout — the demo is not cheating to get its line
+count down. The server is ~50 lines of `node:http` plumbing wrapped around the 12 lines above;
+you would replace that plumbing with whatever framework you already use.
 
 ## Run it
 
 ```bash
-cp config.example.js config.js     # paste your paylod API key into config.js
-python3 -m http.server 8000        # or: npx serve
+npm install
+cp .env.example .env      # paste your paylod API key
+npm start                 # → http://localhost:8000
 ```
 
-Open <http://localhost:8000>.
+`.env` is gitignored and holds the only thing you have to configure:
 
-`config.js` holds your key and is gitignored.
-
-| Setting | What it does |
+| Variable | What it is |
 | --- | --- |
-| `PAYLOD_API_KEY` | From the paylod dashboard → API keys (`mp_test_…` / `mp_live_…`). |
-| `DEFAULT_PHONE` | Pre-fills the phone box so the demo is one click. |
-| `AMOUNT` | Whole KES — STK rejects decimals. |
-| `DEMO_MODE` | `true` fakes the API (no key, no real STK push) so you can rehearse the UI. |
-| `DEMO_OUTCOME` | In demo mode: `"success"`, or `"failed"` to rehearse the cancel-then-retry path. |
+| `PAYLOD_API_KEY` | From the paylod dashboard → API keys. `mp_test_…` is sandbox; `mp_live_…` moves real money. |
 
-> **About the API key in the browser:** it's in the client here because this demo has no server —
-> that's the point being made. In production you'd make these same two calls (same URLs, same
-> shapes) from your backend and keep the key there. See the comment at the top of `paylod.js`.
-
----
-
-## What it calls
-
-Base URL `https://paylod.dev/functions/v1`, auth `Authorization: Bearer <key>`.
-
-**`POST /collect`** — send the STK Push.
-
-```jsonc
-// →
-{ "amount": 1, "phone": "0712345678" }
-// ← 202
-{ "paymentId": "e69e5c00-…", "status": "pending", "checkoutRequestId": "ws_CO_…" }
-```
-
-**`GET /status/:paymentId`** — poll it (every 2s here).
-
-```jsonc
-// ← 200
-{ "id": "e69e5c00-…", "status": "success", "mpesaReceipt": "TIA7XKQ2M9",
-  "resultCode": 0, "resultDesc": "The service request is processed successfully." }
-```
-
-`status` is `pending` → `success` | `failed`.
-
-Polling is the simplest thing that works for a page with no server. In production you'd take the
-**signed webhook** instead and skip the polling entirely — the webhook payload also carries the
-decoded error object described below.
-
----
+That is the entire configuration. `PORT` defaults to 8000 if you need to move it.
 
 ## Failures are a feature
 
-Cancel the prompt or type the wrong PIN and Daraja returns a bare number. paylod ships a catalog
-that turns it into something you can actually show a customer:
+Cancel the prompt or type the wrong PIN and Daraja hands you a bare number. `paylod.decodeError()`
+turns it into something you can act on — offline, no network call:
 
 | Code | Customer sees | Retryable |
 | --- | --- | --- |
@@ -87,44 +86,58 @@ that turns it into something you can actually show a customer:
 | `1` | Your M-Pesa balance is too low. Please top up and try again. | yes |
 | `2028` | This amount is over your M-Pesa limit. Try a smaller amount. | no |
 
-The page shows the friendly line to the customer, keeps the raw code visible for engineers, and
-offers **Try again** (a fresh STK Push) whenever the code is retryable.
+The page shows the friendly line to the customer, keeps the raw code visible for the engineers
+watching, and offers **Try again** (a fresh STK Push) whenever the code says a retry is worth it.
 
-Strings in [`errors.js`](./errors.js) are lifted verbatim from paylod's own catalog
-(`_shared/daraja/error-catalog.ts`) — the same decoded object it ships on failed-payment webhooks.
+These are the same strings paylod puts in the `decoded` object on a `payment.failed` webhook, so
+what you see here is what you would get in production.
 
----
+### 4999 is not a failure
+
+Daraja's STK Query returns `4999` — "the transaction is still under processing" — while the
+customer is still staring at the PIN prompt. It is **pending**, not failed. paylod classifies it
+as pending, so the page keeps polling instead of telling a customer with their thumb on the keypad
+that their payment failed. Getting this wrong loses real money.
+
+## Polling vs webhooks
+
+This page polls `GET /api/pay/:id` every 2 seconds because polling is the simplest thing that
+works for a demo. In production take the **signed webhook** instead and skip polling entirely —
+`@paylod/node` ships `paylod.webhookHandler()` (Web `Request`/`Response`) and `paylod.webhook()`
+(Express), which verify the HMAC signature for you. The webhook payload carries the same decoded
+error object.
 
 ## The 5-minute demo script
 
-**Before the call:** put your reviewer's number in `DEFAULT_PHONE`, set `AMOUNT: 1`,
-`DEMO_MODE: false`, and have the page open plus `paylod.js` in your editor. Do one live test run.
-Ask for their number at the top of the call and paste it in.
+**Before the call:** put a real key in `.env`, run `npm start`, and do one live test run. Have the
+page open and `server.mjs` in your editor.
 
-**0:00 — The claim.** *"You integrate M-Pesa today with OAuth, a passkey, a base64 password, a
-timestamp, and a public callback URL. I want to show you the same thing in two calls and no
-backend. What number should I send it to?"*
+**0:00 — The claim.** *"You integrate M-Pesa today with an OAuth token, a passkey, a base64
+password, a timestamp, and a public callback URL you have to host. I want to show you the same
+thing in twelve lines. What number should I send it to?"*
 
-**0:30 — Show the code.** Open `paylod.js`. Scroll it — it fits on one screen. *"That's the whole
-integration. `collect` sends the STK Push, `status` tells you if it landed. No token endpoint, no
-callback URL to host. This page is a static file — there is no server in this demo at all."*
+**0:30 — Show the code.** Open `server.mjs`. Scroll to the marked block — it fits on one screen.
+*"That is the whole integration. `collect` rings the phone, `status` tells you what happened,
+`decodeError` turns Daraja's numbers into English. No token endpoint, no callback URL to host."*
 
-**1:15 — Click Pay.** Their phone rings. Let the room sit with that for a second.
-*"That prompt is on your phone now."*
+**1:15 — Click Pay.** Their phone rings. Let the room sit with that.
 
-**1:30 — Watch it settle.** Point at the live steps as they tick over. *"The page is polling
-`/status` every two seconds. In production you'd take our signed webhook instead and not poll at
-all."* They enter the PIN → **Paid ✓** with the real M-Pesa receipt number.
+**1:30 — Watch it settle.** Point at the live steps. *"It is polling every two seconds. In
+production you would take our signed webhook and not poll at all."* They enter the PIN →
+**Paid ✓** with the real M-Pesa receipt number.
 
-**2:30 — Break it on purpose.** *"Do it again, and this time cancel it."* They cancel; the page
-says **"Payment cancelled — you can try again whenever you're ready"** with a quiet `1032` next to
-it. *"Daraja gives you the number `1032`. We decode every result code — the customer gets a
-sentence, you keep the code, and we tell you whether it's worth retrying. Same object rides along
-on the webhook."* Click **Try again** → new STK Push → paid.
+**2:30 — Break it on purpose.** *"Do it again, and this time cancel it."* The page says
+**"Payment cancelled — you can try again whenever you're ready"** with a quiet `1032` beside it.
+*"Daraja gives you the number. We decode every result code — the customer gets a sentence, you
+keep the code, and we tell you whether a retry is worth it."* Click **Try again** → new STK Push →
+paid.
 
-**3:30 — Land it.** *"Eight lines, no backend, no callback URL, and the failure paths are already
-handled. That's what we're putting on top of Daraja."*
+**3:30 — Land it.** *"Twelve lines, no callback URL to host, and the failure paths are already
+handled."*
 
-**4:00 — Leave time for their questions.** They will ask about custody, settlement and who holds
-the shortcode. Answer plainly: the merchant's own Daraja shortcode, their own credentials, paylod
-never touches the money.
+**4:00 — Their questions.** They will ask about custody and settlement. Answer plainly: the
+merchant's own Daraja shortcode, the merchant's own credentials, paylod never touches the money.
+
+## Licence
+
+MIT. See [LICENSE](./LICENSE).

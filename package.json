@@ -1,0 +1,17 @@
+{
+  "name": "paylod-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A one-page M-Pesa checkout built on @paylod/node — a real STK push, decoded errors, and a retry, in 12 lines.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.mjs"
+  },
+  "dependencies": {
+    "@paylod/node": "^0.1.0"
+  }
+}

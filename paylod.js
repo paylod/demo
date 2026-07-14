@@ -31,7 +31,10 @@ export async function status(paymentId, key) {
 // ↑ That's it. Everything below is just UI.
 
 /** Poll `status` until the payment settles (or we give up). */
-export async function settle(paymentId, key, { onPoll, everyMs = 2000, timeoutMs = 90_000 } = {}) {
+// `pending` means the STK prompt is still live on the phone — keep polling. Only `success`
+// and `failed` are terminal. 120s matches @paylod/node's wait(): the STK prompt itself lives
+// ~60s and PIN entry takes ~20-30s, so a shorter cap can give up on a payable payment.
+export async function settle(paymentId, key, { onPoll, everyMs = 2000, timeoutMs = 120_000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const p = await status(paymentId, key);

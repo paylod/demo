@@ -23,6 +23,9 @@ export const ERRORS = {
   1032: { title: "Payment cancelled by the customer",              customerMessage: "Payment cancelled — you can try again whenever you're ready.",               retryable: true  },
   1037: { title: "Timeout — the customer could not be reached",    customerMessage: "We couldn't reach your phone. Check your signal and try again.",             retryable: true  },
   2001: { title: "Wrong M-Pesa PIN",                               customerMessage: "That M-Pesa PIN was incorrect. Please try again and enter the right PIN.",   retryable: true  },
+  // NOT a failure: the STK prompt is still live. paylod maps this to `pending`, so it should
+  // never reach here — catalogued only so it decodes honestly if it ever does.
+  4999: { title: "Still waiting for the customer's PIN",           customerMessage: "Waiting for you to enter your M-Pesa PIN.",                                 retryable: true  },
   2028: { title: "Payment amount exceeds the M-Pesa limit",        customerMessage: "This amount is over your M-Pesa limit. Try a smaller amount.",               retryable: false },
   2029: { title: "Till sent as a Paybill request (or vice versa)", customerMessage: "We hit a setup error on our side. Please try again shortly.",                retryable: false },
   9999: { title: "Error sending the STK prompt",                   customerMessage: "We couldn't reach M-Pesa. Please try again in a moment.",                    retryable: true  },

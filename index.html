@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kahawa — pay with M-Pesa</title>
+<style>
+  :root{
+    --bg:#08090b; --panel:#0e1013; --panel-2:#141719; --line:#1e2226;
+    --txt:#e9edf1; --dim:#8b949e; --faint:#5b646d;
+    --green:#00d47e; --green-soft:rgba(0,212,126,.12);
+    --red:#ff5f56; --red-soft:rgba(255,95,86,.10);
+    --amber:#ffb020;
+    --r:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    min-height:100vh; display:grid; place-items:center; padding:32px 20px;
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(0,212,126,.10), transparent 65%),
+      var(--bg);
+    color:var(--txt);
+    font:15px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Inter,Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%;max-width:400px}
+
+  /* ── brand ── */
+  .brand{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:20px;
+    color:var(--faint);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+  .brand b{color:var(--green);font-weight:600}
+
+  /* ── card ── */
+  .card{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line); border-radius:var(--r);
+    box-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 24px 60px -20px rgba(0,0,0,.8);
+    overflow:hidden;
+  }
+
+  /* ── product ── */
+  .product{display:flex;align-items:center;gap:14px;padding:20px;border-bottom:1px solid var(--line)}
+  .thumb{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-size:26px;
+    background:var(--green-soft);border:1px solid rgba(0,212,126,.2)}
+  .product h1{font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .product p{font-size:13px;color:var(--dim)}
+  .price{margin-left:auto;text-align:right}
+  .price b{display:block;font-size:18px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .price span{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.08em}
+
+  /* ── form ── */
+  .pad{padding:20px}
+  label{display:block;font-size:12px;color:var(--dim);margin-bottom:7px}
+  .field{display:flex;align-items:center;gap:0;background:#0a0c0e;border:1px solid var(--line);
+    border-radius:11px;transition:border-color .18s, box-shadow .18s}
+  .field:focus-within{border-color:rgba(0,212,126,.55);box-shadow:0 0 0 3px var(--green-soft)}
+  .field .cc{padding:0 4px 0 13px;color:var(--faint);font-size:14px;user-select:none}
+  input{flex:1;background:none;border:0;outline:none;color:var(--txt);padding:12px 13px 12px 6px;
+    font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  input::placeholder{color:#3d454c}
+
+  button{
+    width:100%;margin-top:14px;padding:13px;border:0;border-radius:11px;cursor:pointer;
+    background:var(--green);color:#04120c;font:600 15px/1 inherit;letter-spacing:-.01em;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    transition:transform .12s, filter .18s, opacity .18s;
+  }
+  button:hover:not(:disabled){filter:brightness(1.08)}
+  button:active:not(:disabled){transform:scale(.985)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button[hidden]{display:none}   /* the display:flex above would otherwise beat [hidden] */
+  .hint{margin-top:11px;text-align:center;font-size:11.5px;color:var(--faint)}
+
+  /* ── live status ── */
+  .live{border-top:1px solid var(--line);padding:18px 20px;display:none}
+  .live.on{display:block;animation:fade .32s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+  .step{display:flex;align-items:flex-start;gap:11px;padding:6px 0;opacity:.35;transition:opacity .3s}
+  .step.on,.step.done{opacity:1}
+  .step .dot{flex:none;width:18px;height:18px;margin-top:1px;border-radius:50%;
+    border:1.5px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--faint)}
+  .step.on .dot{border-color:var(--green);color:var(--green);animation:pulse 1.4s ease-in-out infinite}
+  .step.done .dot{background:var(--green-soft);border-color:rgba(0,212,126,.5);color:var(--green)}
+  .step.err .dot{background:var(--red-soft);border-color:rgba(255,95,86,.5);color:var(--red)}
+  .step.err{opacity:1}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,126,.35)}50%{box-shadow:0 0 0 5px rgba(0,212,126,0)}}
+  .step .txt{font-size:13.5px;line-height:1.45}
+  .step .sub{display:block;font-size:12px;color:var(--dim);margin-top:1px}
+  .step.err .sub{color:var(--red)}
+
+  .spin{width:9px;height:9px;border:1.5px solid currentColor;border-right-color:transparent;
+    border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ── result ── */
+  .result{margin-top:14px;border-radius:12px;padding:14px;display:none;animation:pop .4s cubic-bezier(.2,1.2,.3,1) both}
+  .result.on{display:block}
+  @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+  .result.ok{background:var(--green-soft);border:1px solid rgba(0,212,126,.28)}
+  .result.bad{background:var(--red-soft);border:1px solid rgba(255,95,86,.25)}
+  .result .head{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+  .result.ok .head{color:var(--green)}
+  .result.bad .head{color:var(--red)}
+  /* the human-readable, decoded message — the thing the customer reads */
+  .msg{margin-top:8px;font-size:14px;line-height:1.5;color:var(--txt)}
+  /* the raw code, for the engineers watching — present but quiet */
+  .meta{margin-top:8px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+    font-size:11.5px;color:var(--faint)}
+  .meta code{font-family:ui-monospace,"SF Mono",Menlo,monospace;padding:1.5px 6px;border-radius:5px;
+    background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--dim)}
+
+  .kv{display:flex;justify-content:space-between;gap:12px;margin-top:9px;font-size:12.5px}
+  .kv span{color:var(--dim)}
+  .kv b{font-weight:600;font-family:ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em}
+
+  #retry{margin-top:13px;background:var(--txt);color:#0a0c0e;font-size:13.5px;padding:10px}
+  .again{margin-top:9px;background:transparent;border:1px solid var(--line);color:var(--dim);
+    font-weight:500;font-size:13px;padding:9px}
+  .again:hover{color:var(--txt);border-color:#2c3238;filter:none}
+
+  .footer{margin-top:16px;text-align:center;font-size:11.5px;color:#3f474e;line-height:1.6}
+  .footer code{font-family:ui-monospace,Menlo,monospace;color:var(--faint)}
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:5px;
+    background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.25);color:var(--amber);
+    font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">Powered by <b>paylod</b> <span id="mock" hidden class="badge">demo mode</span></div>
+
+  <div class="card">
+    <div class="product">
+      <div class="thumb">☕</div>
+      <div>
+        <h1>Kahawa House</h1>
+        <p>Single-origin flat white</p>
+      </div>
+      <div class="price"><b id="amt">KES 1</b><span>M-Pesa</span></div>
+    </div>
+
+    <div class="pad">
+      <label for="phone">M-Pesa number</label>
+      <div class="field">
+        <span class="cc">+254</span>
+        <input id="phone" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" placeholder="7XX XXX XXX" />
+      </div>
+      <button id="pay">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
+        <span id="paytxt">Pay with M-Pesa</span>
+      </button>
+      <p class="hint">You'll get a prompt on your phone. Enter your PIN to confirm.</p>
+    </div>
+
+    <div class="live" id="live">
+      <div class="step" id="s1"><div class="dot">1</div><div class="txt">Requesting payment<span class="sub">paylod → Safaricom Daraja</span></div></div>
+      <div class="step" id="s2"><div class="dot">2</div><div class="txt">STK Push sent<span class="sub" id="s2sub">Check your phone…</span></div></div>
+      <div class="step" id="s3"><div class="dot">3</div><div class="txt" id="s3txt">Waiting for confirmation<span class="sub" id="s3sub">Polling every 2s</span></div></div>
+
+      <div class="result" id="res">
+        <div class="head" id="reshead"></div>
+        <p class="msg" id="resmsg"></p>
+        <div id="resbody"></div>
+        <button id="retry" hidden>Try again</button>
+        <button class="again" id="again">Run it again</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="footer">
+    No backend. This page calls <code>paylod.dev</code> directly —<br />the whole integration is in <code>paylod.js</code>.
+  </p>
+</div>
+
+<script type="module">
+import { CONFIG } from "./config.js";
+import * as paylod from "./paylod.js";
+import { decode } from "./errors.js";
+import { mock } from "./mock.js";
+
+// Real paylod, or a fake with the same signatures so the UI can be rehearsed with no key.
+const api = CONFIG.DEMO_MODE ? mock(CONFIG.DEMO_OUTCOME) : paylod;
+
+const $ = (id) => document.getElementById(id);
+const phone = $("phone"), payBtn = $("pay"), live = $("live"), res = $("res");
+const steps = [$("s1"), $("s2"), $("s3")];
+
+phone.value = CONFIG.DEFAULT_PHONE ?? "";
+$("amt").textContent = `KES ${CONFIG.AMOUNT}`;
+$("mock").hidden = !CONFIG.DEMO_MODE;
+
+const set = (el, cls) => { el.className = `step ${cls}`; };
+const spinner = (el) => { el.querySelector(".dot").innerHTML = '<i class="spin"></i>'; };
+
+function reset() {
+  steps.forEach((s, i) => { set(s, ""); s.querySelector(".dot").textContent = i + 1; });
+  res.className = "result";
+  $("retry").hidden = true;
+  $("again").hidden = false;
+  $("resmsg").textContent = "";
+  $("s3txt").firstChild.textContent = "Waiting for confirmation";
+  $("s3sub").textContent = "Polling every 2s";
+}
+
+async function pay() {
+  payBtn.disabled = true; phone.disabled = true;
+  $("paytxt").textContent = "Sending…";
+  reset(); live.classList.add("on");
+  set(steps[0], "on"); spinner(steps[0]);
+
+  try {
+    // ── 1. Fire the STK Push.
+    const { paymentId } = await api.collect({ amount: CONFIG.AMOUNT, phone: phone.value.trim() }, CONFIG.PAYLOD_API_KEY);
+    set(steps[0], "done"); steps[0].querySelector(".dot").textContent = "✓";
+    set(steps[1], "done"); steps[1].querySelector(".dot").textContent = "✓";
+    $("s2sub").textContent = `Payment ${paymentId.slice(0, 8)}… · check your phone`;
+    $("paytxt").textContent = "Waiting for PIN…";
+
+    // ── 2. Watch it settle, live.
+    let polls = 0;
+    set(steps[2], "on"); spinner(steps[2]);
+    const p = await api.settle(paymentId, CONFIG.PAYLOD_API_KEY, {
+      onPoll: () => { $("s3sub").textContent = `Polling every 2s · ${++polls} check${polls > 1 ? "s" : ""}`; },
+    });
+
+    if (p.status === "success") {
+      set(steps[2], "done"); steps[2].querySelector(".dot").textContent = "✓";
+      $("s3txt").firstChild.textContent = "Confirmed by Safaricom";
+      $("s3sub").textContent = "Settled";
+      // Same decoder as the failure path — code 0 is just another catalog entry.
+      const ok = decode(p.resultCode ?? 0);
+      show("ok", "Paid", ok.customerMessage, {
+        rows: [["M-Pesa receipt", p.mpesaReceipt], ["Amount", `KES ${CONFIG.AMOUNT}`]],
+        meta: [ok.title, p.resultCode ?? 0],
+      });
+    } else {
+      // ── The interesting path. Decode the code into something a human can act on.
+      const err = decode(p.resultCode, p.resultDesc);
+      set(steps[2], "err"); steps[2].querySelector(".dot").textContent = "✕";
+      $("s3txt").firstChild.textContent = "Not completed";
+      $("s3sub").textContent = "Final result received from Safaricom";
+      show("bad", "Payment not completed", err.customerMessage, {
+        meta: [err.title, p.resultCode],
+        retry: err.retryable,
+      });
+    }
+  } catch (e) {
+    const el = steps.find((s) => s.className.includes("on")) ?? steps[0];
+    set(el, "err"); el.querySelector(".dot").textContent = "!";
+    show("bad", "Request failed", e.message, { retry: true });
+  } finally {
+    $("paytxt").textContent = "Pay with M-Pesa";
+  }
+}
+
+/** Render the outcome: friendly message big, raw code small, retry when it's worth retrying. */
+function show(kind, head, message, { rows = [], meta, retry = false } = {}) {
+  $("reshead").textContent = (kind === "ok" ? "✓ " : "✕ ") + head;
+  $("resmsg").textContent = message;
+  $("resbody").innerHTML =
+    rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v ?? "—"}</b></div>`).join("") +
+    (meta ? `<div class="meta">${meta[0]}<code>${meta[1] ?? "—"}</code></div>` : "");
+  $("retry").hidden = !retry;
+  $("again").hidden = retry;          // on a retryable failure, "Try again" IS the action
+  res.className = `result on ${kind}`;
+}
+
+payBtn.addEventListener("click", pay);
+
+// Retry = a brand-new STK Push (new payment, new poll). Same code path as the first attempt.
+$("retry").addEventListener("click", pay);
+
+$("again").addEventListener("click", () => {
+  live.classList.remove("on"); reset();
+  payBtn.disabled = false; phone.disabled = false;
+});
+</script>
+</body>
+</html>

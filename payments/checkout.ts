@@ -64,8 +64,22 @@ const view = (o: PaymentOutcome): CheckoutView => ({
  *
  * Takes an ORDER ID, not an amount. The price is looked up server-side, so a payer who intercepts
  * this request cannot discount their own order.
+ *
+ * `attemptId` identifies ONE attempt to pay, and is passed straight through as the
+ * `idempotencyKey`. This is the line that stops a double-clicked Pay button charging the customer
+ * twice: send the same key again and paylod returns the ORIGINAL payment instead of pushing a
+ * second STK prompt to the handset.
+ *
+ * In your app this is the id of the order row you inserted when checkout began — the value that
+ * knows a retry of order 1042 is the same charge, and not the customer buying a second coffee.
+ * Do not pass a fresh `randomUUID()` here: a key that changes on every call is the same as having
+ * no key at all.
  */
-export async function startCheckout(orderId: string, phone: string): Promise<CheckoutView> {
+export async function startCheckout(
+  orderId: string,
+  phone: string,
+  attemptId: string,
+): Promise<CheckoutView> {
   const order = getOrder(orderId);
   if (!order) return unavailable("That order does not exist.", false);
 
@@ -73,7 +87,7 @@ export async function startCheckout(orderId: string, phone: string): Promise<Che
     const ack = await paylod.collect({
       amount: order.amount,
       phone,
-      accountReference: "paylod",
+      idempotencyKey: attemptId,
       description: order.name,
       metadata: { orderId: order.id },
     });
@@ -97,12 +111,22 @@ export async function readCheckout(paymentId: string): Promise<CheckoutView> {
  * The blocking variant: send the prompt, then wait for the money. This is what a background job
  * or a server-rendered checkout would use, and it is the entire integration in one call.
  */
-export async function checkoutAndWait(orderId: string, phone: string): Promise<CheckoutView> {
+export async function checkoutAndWait(
+  orderId: string,
+  phone: string,
+  attemptId: string,
+): Promise<CheckoutView> {
   const order = getOrder(orderId);
   if (!order) return unavailable("That order does not exist.", false);
 
   try {
-    return view(await paylod.collectAndWait({ amount: order.amount, phone }));
+    return view(
+      await paylod.collectAndWait({
+        amount: order.amount,
+        phone,
+        idempotencyKey: attemptId, // same charge twice → one prompt, one debit
+      }),
+    );
   } catch (error) {
     return toUnavailable(error);
   }

@@ -24,6 +24,22 @@ export function usePayment(orderId: string) {
   const [busy, setBusy] = useState(false);
   const cancelled = useRef(false);
 
+  /**
+   * The id of THIS attempt to pay — the demo's stand-in for the order row a real shop would
+   * insert before charging. It becomes the `Idempotency-Key`, and it is the thing that makes a
+   * double-click harmless: both clicks send the SAME id, so the second one replays the first
+   * payment instead of ringing the customer's phone a second time.
+   *
+   * `busy` alone cannot do this job. It is React state, so two clicks landing in the same tick
+   * both see `busy === false`; and it does not survive a refreshed tab or a second tab at all.
+   * The key is enforced by the server, which is the only place that can actually be sure.
+   *
+   * It is minted per attempt, NOT per order: `reset()` (the retry button) mints a fresh one,
+   * because retrying a payment the customer got wrong is a genuinely NEW charge and must be
+   * allowed to ring the phone again.
+   */
+  const attemptId = useRef(crypto.randomUUID());
+
   useEffect(() => {
     cancelled.current = false;
     return () => {
@@ -42,7 +58,8 @@ export function usePayment(orderId: string) {
           method: "POST",
           headers: { "content-type": "application/json" },
           // No amount. The server knows the price; the browser is not trusted with it.
-          body: JSON.stringify({ orderId, phone }),
+          // `attemptId` is what stops a double-click charging twice.
+          body: JSON.stringify({ orderId, phone, attemptId: attemptId.current }),
         });
         next = (await res.json()) as CheckoutView;
       } catch {
@@ -100,7 +117,15 @@ export function usePayment(orderId: string) {
     [orderId],
   );
 
-  const reset = useCallback(() => setView(null), []);
+  /**
+   * Start over. A deliberate retry is a NEW charge — the customer mistyped their PIN, or the
+   * prompt expired — so it gets a NEW attempt id. Reusing the old one would replay the failed
+   * payment and never ring the phone again.
+   */
+  const reset = useCallback(() => {
+    attemptId.current = crypto.randomUUID();
+    setView(null);
+  }, []);
 
   return { view, busy, pay, reset };
 }

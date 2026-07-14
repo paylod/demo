@@ -91,6 +91,50 @@ test("the browser cannot choose the price: startCheckout takes an orderId, not a
   assert.equal((sent[0] as { phone: string }).phone, "254712345678");
 });
 
+// ── The double-CLICK guard ────────────────────────────────────────────────────────────────
+// The demo passes an `attemptId` straight through as `idempotencyKey`. This is the thing that
+// stops a customer who double-clicks Pay being charged twice, so it gets pinned here.
+test("two clicks with the same attemptId send the SAME Idempotency-Key — one charge", async () => {
+  const keys: (string | undefined)[] = [];
+  const stub: typeof fetch = async (_url, init) => {
+    const headers = new Headers(init?.headers);
+    keys.push(headers.get("idempotency-key") ?? undefined);
+    return new Response(
+      JSON.stringify({ paymentId: "pay_1", status: "pending", checkoutRequestId: "ws_1" }),
+      { status: 202, headers: { "content-type": "application/json" } },
+    );
+  };
+  const paylod = new Paylod("mp_test_x", { fetch: stub, maxRetries: 0 });
+
+  // The impatient customer, clicking twice. Both clicks carry the same attempt id.
+  const attemptId = "attempt-1042";
+  await paylod.collect({ amount: 1, phone: "0712345678", idempotencyKey: attemptId });
+  await paylod.collect({ amount: 1, phone: "0712345678", idempotencyKey: attemptId });
+
+  assert.equal(keys[0], attemptId);
+  assert.equal(keys[1], attemptId, "a double-click must reuse the key, or paylod cannot dedupe it");
+  // Same key + same body → paylod replays the first payment; the handset only ever rings once.
+});
+
+test("a deliberate retry uses a NEW attemptId — it is genuinely a new charge", async () => {
+  const keys: (string | undefined)[] = [];
+  const stub: typeof fetch = async (_url, init) => {
+    const headers = new Headers(init?.headers);
+    keys.push(headers.get("idempotency-key") ?? undefined);
+    return new Response(
+      JSON.stringify({ paymentId: "pay_1", status: "pending", checkoutRequestId: "ws_1" }),
+      { status: 202, headers: { "content-type": "application/json" } },
+    );
+  };
+  const paylod = new Paylod("mp_test_x", { fetch: stub, maxRetries: 0 });
+
+  // Wrong PIN → the customer presses Retry → usePayment.reset() mints a fresh attempt id.
+  await paylod.collect({ amount: 1, phone: "0712345678", idempotencyKey: "attempt-1" });
+  await paylod.collect({ amount: 1, phone: "0712345678", idempotencyKey: "attempt-2" });
+
+  assert.notEqual(keys[0], keys[1], "a real retry must be allowed to ring the phone again");
+});
+
 test("a bad phone number is rejected locally — no STK push is ever sent", async () => {
   let called = false;
   const stub: typeof fetch = async () => {

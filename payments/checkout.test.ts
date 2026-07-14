@@ -52,7 +52,7 @@ test("2001 is a wrong PIN: human message, and a retry that is genuinely safe", (
 
 test("1032 cancelled gets its own status; 1037 and 1 decode to human failures", () => {
   assert.equal(toOutcome(payment({ resultCode: 1032 })).status, "cancelled");
-  assert.match(toOutcome(payment({ resultCode: 1037 })).message, /couldn't reach your phone/i);
+  assert.match(toOutcome(payment({ resultCode: 1037 })).message, /prompt expired/i);
   assert.match(toOutcome(payment({ resultCode: 1 })).message, /balance is too low/i);
 });
 

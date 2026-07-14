@@ -13,10 +13,10 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"payments/*.test.ts\""
+    "test": "node --test --conditions=react-server --import ./payments/node-test-resolve.mjs \"payments/*.test.ts\""
   },
   "dependencies": {
-    "@paylod/node": "^0.2.0",
+    "@paylod/node": "^0.3.0",
     "next": "^16.2.10",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

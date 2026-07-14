@@ -12,4 +12,18 @@
 import "server-only";
 import { Paylod } from "@paylod/node";
 
-export const paylod = new Paylod(process.env.PAYLOD_API_KEY);
+/**
+ * `PAYLOD_SIMULATE=1` puts the client in **simulator mode**: `collect()` creates a real sandbox
+ * payment instead of ringing a phone. Nothing else changes — the same payment row, the same
+ * Daraja result codes, the same signed webhook, the same `PaymentOutcome`.
+ *
+ * This is the line that makes this app's own charge path testable (see `simulate.test.ts`).
+ * `startCheckout()` and `readCheckout()` do not know it exists.
+ *
+ * It cannot go wrong in production: the SDK throws from this constructor if the flag is set with
+ * anything other than a `mp_test_…` key, so a simulated checkout can never be served to a real
+ * customer, and a real STK prompt can never be fired from a test.
+ */
+export const paylod = new Paylod(process.env.PAYLOD_API_KEY, {
+  simulate: process.env.PAYLOD_SIMULATE === "1",
+});
